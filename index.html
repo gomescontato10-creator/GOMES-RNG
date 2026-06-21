@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RNG Meme Tycoon</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ícones via Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #030712; color: white; overflow: hidden; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #111827; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        
+        .pulse-text { animation: pulseText 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulseText { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        
+        .pop-anim { transform: scale(1.1); transition: transform 0.1s ease-out; }
+        .pop-normal { transform: scale(1); transition: transform 0.1s ease-in; }
+
+        /* Esconder abas inativas */
+        .tab-content { display: none; }
+        .tab-content.active { display: flex; }
+        
+        /* Prevenir zoom no double tap em mobile */
+        button { touch-action: manipulation; }
+    </style>
+</head>
+<body class="flex flex-col h-screen w-full">
+
+    <!-- HUD SUPERIOR -->
+    <div class="flex flex-col p-4 bg-gray-900 border-b border-gray-800 z-50 shadow-md">
+        <div class="flex justify-between items-center mb-1">
+            <div class="flex items-center gap-2">
+                <div class="text-sm text-gray-400 font-semibold tracking-wider">SALDO</div>
+                <button id="btn-sound" class="text-gray-500 hover:text-white transition-colors" onclick="toggleSound()">
+                    <i data-lucide="volume-x" id="icon-sound" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="rebirth-badge" class="hidden text-xs bg-purple-600 px-2 py-1 rounded-full font-bold shadow-[0_0_10px_#9333ea]">
+                0x Rebirths
+            </div>
+        </div>
+        <div id="coins-display" class="text-3xl font-black text-yellow-400 tracking-tight drop-shadow-md truncate">
+            0 🪙
+        </div>
+        <div class="flex justify-between mt-1 text-xs font-medium text-gray-400">
+            <div>Rolls: <span id="rolls-display" class="text-white">0</span></div>
+            <div>Mult: <span id="mult-display" class="text-green-400">x1</span></div>
+        </div>
+    </div>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="flex-1 overflow-y-auto pb-20 p-4 custom-scrollbar relative">
+        
+        <!-- ABA ROLL -->
+        <div id="tab-roll" class="tab-content active flex-col items-center justify-center h-full min-h-[400px]">
+            <div id="roll-result" class="flex flex-col items-center opacity-50 text-center">
+                <i data-lucide="dices" class="w-16 h-16 mb-4 text-gray-500"></i>
+                <p class="text-gray-500">O começo da sua jornada de horas.<br/>Clique abaixo!</p>
+            </div>
+
+            <button id="btn-roll" onclick="performRoll()" class="mt-12 bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 active:scale-95 text-white font-black text-2xl py-6 px-12 rounded-full shadow-[0_0_30px_rgba(59,130,246,0.3)] transition-all flex items-center gap-3 w-full max-w-sm justify-center">
+                <i data-lucide="dices" class="w-8 h-8"></i> ROLAR
+            </button>
+            <div id="auto-roll-status" class="hidden mt-4 text-xs text-blue-400 font-bold opacity-80 pulse-text">
+                Auto-Roll Ativo
+            </div>
+        </div>
+
+        <!-- ABA INVENTÁRIO -->
+        <div id="tab-inventory" class="tab-content flex-col space-y-4">
+            <div class="flex justify-between items-end border-b border-gray-800 pb-2">
+                <h2 class="text-xl font-black text-white flex items-center gap-2">
+                    <i data-lucide="backpack" class="w-5 h-5"></i> Inventário
+                </h2>
+                <button onclick="sellDuplicates()" class="bg-yellow-600 hover:bg-yellow-500 text-xs px-3 py-1.5 rounded font-bold text-white shadow-md active:scale-95 flex items-center gap-1 transition-all">
+                    <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i> Vender Duplicados
+                </button>
+            </div>
+            
+            <div id="inventory-filters" class="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                <!-- Filtros gerados por JS -->
+            </div>
+
+            <div id="inventory-grid" class="grid grid-cols-2 gap-3">
+                <!-- Itens gerados por JS -->
+            </div>
+        </div>
+
+        <!-- ABA UPGRADES -->
+        <div id="tab-upgrades" class="tab-content flex-col space-y-4">
+            <h2 class="text-xl font-black text-white border-b border-gray-800 pb-2 flex items-center gap-2">
+                <i data-lucide="trending-up" class="w-5 h-5 text-green-400"></i> Loja
+            </h2>
+            <div id="upgrades-list" class="space-y-3">
+                <!-- Upgrades gerados por JS -->
+            </div>
+        </div>
+
+        <!-- ABA REBIRTH -->
+        <div id="tab-rebirth" class="tab-content flex-col items-center justify-center h-full min-h-[400px] text-center space-y-6">
+            <i data-lucide="sparkles" class="w-16 h-16 text-purple-500 pulse-text"></i>
+            <div>
+                <h2 class="text-3xl font-black text-white mb-2">REBIRTH</h2>
+                <p class="text-xs text-gray-400 max-w-xs mx-auto">
+                    Sacrifique tudo para ganhar multiplicadores absurdos.<br/>(Exige muitas rolagens, mas vale a pena!)
+                </p>
+            </div>
+
+            <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700 w-full max-w-sm">
+                <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-4">
+                    <span class="text-gray-400 font-bold text-sm">Rolls Necessários:</span>
+                    <span id="rebirth-progress" class="font-black font-mono text-red-400">0 / 500</span>
+                </div>
+                <div class="text-left space-y-2 text-sm font-bold">
+                    <div class="text-white mb-1">Recompensa Perma:</div>
+                    <div class="text-yellow-400 flex items-center gap-2"><span>✦</span> +150% Ganho Base</div>
+                    <div class="text-blue-400 flex items-center gap-2"><span>✦</span> +10% Sorte Adicional</div>
+                </div>
+            </div>
+
+            <button id="btn-rebirth" onclick="doRebirth()" disabled class="w-full max-w-sm py-4 rounded-full font-black text-lg flex items-center justify-center gap-2 transition-all bg-gray-800 text-gray-600 cursor-not-allowed">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i> RENASCER
+            </button>
+        </div>
+
+        <!-- ABA INFO -->
+        <div id="tab-info" class="tab-content flex-col space-y-4">
+            <h2 class="text-xl font-black text-white border-b border-gray-800 pb-2 flex items-center gap-2">
+                <i data-lucide="info" class="w-5 h-5 text-blue-400"></i> Guia do Jogo
+            </h2>
+            <div class="bg-gray-800 p-4 rounded-lg text-sm text-gray-300 space-y-3">
+                <p>O objetivo é rolar e colecionar memes Brasileiros! A progressão é lenta no começo, mas os upgrades te ajudarão com o tempo.</p>
+                <p><strong class="text-white">Dica:</strong> Venda duplicados para comprar upgrades mais rápido!</p>
+                
+                <h3 class="text-white font-bold mt-4 border-b border-gray-700 pb-1">Chances e Valor (Base):</h3>
+                <ul id="info-list" class="space-y-1 mt-2 text-xs">
+                    <!-- Gerado por JS -->
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- NAVEGAÇÃO INFERIOR -->
+    <div class="flex justify-around items-center bg-gray-950 border-t border-gray-800 pb-safe pt-2 absolute bottom-0 w-full h-16 z-50">
+        <button onclick="switchTab('roll')" class="nav-btn flex flex-col items-center justify-center w-full h-full space-y-1 text-white transition-colors" data-tab="roll">
+            <i data-lucide="dices" class="w-6 h-6"></i><span class="text-[9px] font-bold uppercase tracking-wider">Rolar</span>
+        </button>
+        <button onclick="switchTab('inventory')" class="nav-btn flex flex-col items-center justify-center w-full h-full space-y-1 text-gray-500 hover:text-gray-300 transition-colors" data-tab="inventory">
+            <i data-lucide="backpack" class="w-6 h-6"></i><span class="text-[9px] font-bold uppercase tracking-wider">Itens</span>
+        </button>
+        <button onclick="switchTab('upgrades')" class="nav-btn flex flex-col items-center justify-center w-full h-full space-y-1 text-gray-500 hover:text-gray-300 transition-colors" data-tab="upgrades">
+            <i data-lucide="trending-up" class="w-6 h-6"></i><span class="text-[9px] font-bold uppercase tracking-wider">Loja</span>
+        </button>
+        <button onclick="switchTab('rebirth')" class="nav-btn flex flex-col items-center justify-center w-full h-full space-y-1 text-gray-500 hover:text-gray-300 transition-colors" data-tab="rebirth">
+            <i data-lucide="rotate-ccw" class="w-6 h-6"></i><span class="text-[9px] font-bold uppercase tracking-wider">Rebirth</span>
+        </button>
+        <button onclick="switchTab('info')" class="nav-btn flex flex-col items-center justify-center w-full h-full space-y-1 text-gray-500 hover:text-gray-300 transition-colors" data-tab="info">
+            <i data-lucide="info" class="w-6 h-6"></i><span class="text-[9px] font-bold uppercase tracking-wider">Info</span>
+        </button>
+    </div>
+
+    <script>
+        // --- DADOS DO JOGO ---
+        const SUFFIXES = ["", "k", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid", "Sxd", "Spd", "Ocd", "Nod", "Vg", "Uvg", "Dvg", "Tvg", "Qavg", "Qivg", "Sxvg", "Spvg", "Ocvg", "Novg", "Tg", "Utg", "Dtg", "Ttg", "Qatg", "Qitg", "Sxtg", "Sptg", "Octg", "Notg", "Qd", "Uqd", "Dqd", "Tqd", "Qaqd", "Qiqd", "Sxqd", "Spqd", "Ocqd", "Noqd", "Qq", "Uqq", "Dqq", "Tqq", "Qaqq", "Qiqq", "Sxqq", "Spqq", "Ocqq", "Noqq", "Sg", "Usg", "Dsg", "Tsg", "Qasg", "Qisg", "Sxsg", "Spsg", "Ocsg", "Nosg", "St", "Ust", "Dst", "Tst", "Qast", "Qist", "Sxst", "Spst", "Ocst", "Nost", "Og", "Uog", "Dog", "Tog", "Qaog", "Qiog", "Sxog", "Spog", "Ocog", "Noog", "Ng", "Ung", "Dng", "Tng", "Qang", "Qing", "Sxng", "Spng", "Ocng", "Nong", "Centilhão"];
+
+        const RARITIES = [
+            { id: 'comum', name: 'Comum', color: '#9ca3af', bg: 'bg-gray-800', border: 'border-gray-500', baseWeight: 600000, baseCoin: 1 },
+            { id: 'incomum', name: 'Incomum', color: '#4ade80', bg: 'bg-green-900', border: 'border-green-500', baseWeight: 250000, baseCoin: 5 },
+            { id: 'raro', name: 'Raro', color: '#60a5fa', bg: 'bg-blue-900', border: 'border-blue-500', baseWeight: 100000, baseCoin: 30 },
+            { id: 'epico', name: 'Épico', color: '#c084fc', bg: 'bg-purple-900', border: 'border-purple-500', baseWeight: 40000, baseCoin: 200 },
+            { id: 'lendario', name: 'Lendário', color: '#facc15', bg: 'bg-yellow-900', border: 'border-yellow-500', baseWeight: 9000, baseCoin: 1500 },
+            { id: 'mito', name: 'Mito', color: '#f87171', bg: 'bg-red-900', border: 'border-red-500', baseWeight: 900, baseCoin: 10000 },
+            { id: 'secreto', name: 'Secreto', color: '#f472b6', bg: 'bg-pink-900', border: 'border-pink-500', baseWeight: 90, baseCoin: 100000 },
+            { id: 'mitologico', name: 'Mitológico', color: '#22d3ee', bg: 'bg-cyan-900', border: 'border-cyan-400', baseWeight: 10, baseCoin: 5000000 }
+        ];
+
+        const ITEMS = {
+            'comum': ['Pedra', 'Havaianas de Pau', 'Tijolo Baiano', 'Copo de Requeijão', 'Pote de Sorvete', 'Tapete de Crochê', 'Pregador de Roupa', 'Capa de Botijão', 'Garrafa PET', 'Controle sem Pilha', 'Fio Descascado', 'Borracha Bicolor', 'Lápis Mordido', 'Caneta Bic', 'Sacola de Supermercado', 'Ventilador Quebrado', 'Cadeira de Plástico', 'Mesa de Bar', 'Rodo', 'Vassoura Careca', 'Panela Amassada', 'Filtro de Barro', 'Copo Nadir', 'Prato Duralex', 'Colher Torta', 'Faca Cega', 'Garfo Torto', 'Pano Encardido', 'Balde Rachado', 'Mangueira Furada', 'Prego', 'Pneu Careca'],
+            'incomum': ['Nokia Tijolão', 'Pão de Queijo', 'Fita Cassete', 'CD Pirata', 'DVD do Shrek 2', 'Cartucho de SNES', 'Tazo do Pokemon', 'Geloucos', 'Beyblade de Bacia', 'Bolinha de Gude', 'Pipa', 'Pião de Madeira', 'Io-iô', 'Tamagotchi Pirata', 'Pirocóptero', 'Mola Maluca', 'Cubo Mágico', 'Mini Craque', 'Boneco do Fofão', 'Relógio do Faustão', 'Calculadora', 'Agenda', 'Caderno Tilibra', 'Mochila Company', 'Estojo de Lata'],
+            'raro': ['Vira-lata Caramelo', 'Celta Rebaixado', 'Dollynho', 'Galo Cego', 'Grávida de Taubaté', 'ET de Varginha', 'Chupa-Cabra', 'Loira do Banheiro', 'Homem do Saco', 'Véio da Havan', 'Caneta Azul', 'Luva de Pedreiro', 'Bora Bill', 'Receba', 'Casimiro', 'Negão da BL', 'Menina Fantasma', 'Grito do Tarzan', 'Risada do Bola', 'Carreta Furacão'],
+            'epico': ['PC Gamer da Xuxa', 'Uno com Escada', 'Bomba Patch', 'Ronaldinho Gaúcho', 'Vampetaço', 'Fausto Silva (Fogo)', 'Galvão Bueno', 'Silvio Santos', 'Chapolin', 'Seu Madruga', 'Chaves', 'Kiko', 'Dona Florinda', 'Prof Girafales', 'Pica-Pau'],
+            'lendario': ['Ednaldo Pereira', 'Super Xandão', 'Jailson Mendes', 'Bambam', 'Everson Zoio', 'Rodrigo Faro', 'Celso Portiolli', 'Gugu', 'Ratinho', 'Marcos Mion'],
+            'mito': ['Italo', 'Igor', 'Barack (Planeta)'],
+            'secreto': ['Gomes', 'Khalil'],
+            'mitologico': ['Encolhedor leitoso (Raquel)']
+        };
+
+        const UPGRADES_CONFIG = {
+            luck: { name: 'Sorte Memeira', desc: '+2% Chance de Raros', baseCost: 50, costMult: 1.3, maxLevel: 100 },
+            autoRoll: { name: 'Auto-Roll', desc: 'Rola sozinho', baseCost: 200, costMult: 2.0, maxLevel: 20 },
+            coinMult: { name: 'Multiplicador', desc: '+20% Ganho Base', baseCost: 100, costMult: 1.5, maxLevel: 100 },
+        };
+
+        // --- ESTADO DO JOGO ---
+        let state = {
+            coins: 0,
+            totalRolls: 0,
+            rebirths: 0,
+            upgrades: { luck: 0, autoRoll: 0, coinMult: 0 },
+            inventory: {},
+            soundEnabled: false,
+            filter: 'todos'
+        };
+
+        let autoRollInterval = null;
+        let audioCtx = null;
+
+        // --- FUNÇÕES UTILITÁRIAS ---
+        function formatCoins(value) {
+            if (value < 1000) return Math.floor(value).toString();
+            const exp = Math.floor(Math.log10(value));
+            const suffixIndex = Math.floor(exp / 3);
+            if (suffixIndex < SUFFIXES.length) {
+                const shortValue = value / Math.pow(10, suffixIndex * 3);
+                return shortValue.toFixed(2) + " " + SUFFIXES[suffixIndex];
+            }
+            return "MUITO OP (" + value.toExponential(2) + ")";
+        }
+
+        function getCurrentCoinMult() { return (1 + (state.upgrades.coinMult * 0.2)) * (1 + (state.rebirths * 1.5)); }
+        function getRebirthCost() { return 500 * Math.pow(2.5, state.rebirths); }
+        function getUpgradeCost(id) { return UPGRADES_CONFIG[id].baseCost * Math.pow(UPGRADES_CONFIG[id].costMult, state.upgrades[id]); }
+
+        // --- ÁUDIO ---
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function toggleSound() {
+            initAudio();
+            state.soundEnabled = !state.soundEnabled;
+            const icon = document.getElementById('icon-sound');
+            if(state.soundEnabled) {
+                icon.setAttribute('data-lucide', 'volume-2');
+            } else {
+                icon.setAttribute('data-lucide', 'volume-x');
+            }
+            lucide.createIcons();
+            playSound('click');
+        }
+
+        function playSound(type) {
+            if (!state.soundEnabled || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            if (type === 'roll') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.05);
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'epic') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'sell') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'click') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+            }
+        }
+
+        // --- LÓGICA PRINCIPAL ---
+        function performRoll() {
+            if(!audioCtx && state.soundEnabled) initAudio();
+            
+            let totalWeight = 0;
+            const modifiedWeights = RARITIES.map((rarity, index) => {
+                const luckBonus = index > 0 ? (1 + (state.upgrades.luck * 0.02) + (state.rebirths * 0.1)) * index : 1;
+                const finalWeight = rarity.baseWeight * luckBonus;
+                totalWeight += finalWeight;
+                return finalWeight;
+            });
+
+            let randomNum = Math.random() * totalWeight;
+            let selectedRarityIndex = 0;
+
+            for (let i = 0; i < modifiedWeights.length; i++) {
+                if (randomNum < modifiedWeights[i]) { selectedRarityIndex = i; break; }
+                randomNum -= modifiedWeights[i];
+            }
+
+            const rarity = RARITIES[selectedRarityIndex];
+            const itemsInRarity = ITEMS[rarity.id];
+            const selectedItem = itemsInRarity[Math.floor(Math.random() * itemsInRarity.length)];
+            const coinGain = rarity.baseCoin * getCurrentCoinMult();
+
+            state.coins += coinGain;
+            state.totalRolls++;
+            state.inventory[selectedItem] = (state.inventory[selectedItem] || 0) + 1;
+
+            updateHUD();
+            showRollResult(selectedItem, rarity, coinGain);
+
+            if (selectedRarityIndex >= 3) playSound('epic'); else playSound('roll');
+        }
+
+        function updateAutoRoll() {
+            clearInterval(autoRollInterval);
+            const statusEl = document.getElementById('auto-roll-status');
+            if (state.upgrades.autoRoll > 0) {
+                statusEl.classList.remove('hidden');
+                statusEl.innerText = `Auto-Roll Ativo (Lvl ${state.upgrades.autoRoll})`;
+                const intervalTime = Math.max(150, 3000 - (state.upgrades.autoRoll * 140));
+                autoRollInterval = setInterval(performRoll, intervalTime);
+            } else {
+                statusEl.classList.add('hidden');
+            }
+        }
+
+        function buyUpgrade(id) {
+            const config = UPGRADES_CONFIG[id];
+            const cost = getUpgradeCost(id);
+            if (state.upgrades[id] < config.maxLevel && state.coins >= cost) {
+                state.coins -= cost;
+                state.upgrades[id]++;
+                playSound('click');
+                updateHUD();
+                renderUpgrades();
+                if(id === 'autoRoll') updateAutoRoll();
+            }
+        }
+
+        function doRebirth() {
+            const cost = getRebirthCost();
+            if (state.totalRolls >= cost) {
+                state.rebirths++;
+                state.coins = 0;
+                state.upgrades = { luck: 0, autoRoll: 0, coinMult: 0 };
+                playSound('epic');
+                updateHUD();
+                renderUpgrades();
+                updateAutoRoll();
+                switchTab('roll');
+            }
+        }
+
+        function sellDuplicates() {
+            let coinsGained = 0;
+            let itemsSold = 0;
+
+            Object.entries(state.inventory).forEach(([itemName, count]) => {
+                if (count > 1) {
+                    let itemRarity = RARITIES.find(r => ITEMS[r.id].includes(itemName));
+                    if (itemRarity) {
+                        const sellAmount = count - 1;
+                        const sellPrice = (itemRarity.baseCoin * 0.5) * getCurrentCoinMult();
+                        coinsGained += sellPrice * sellAmount;
+                        state.inventory[itemName] = 1;
+                        itemsSold += sellAmount;
+                    }
+                }
+            });
+
+            if (itemsSold > 0) {
+                state.coins += coinsGained;
+                playSound('sell');
+                updateHUD();
+                renderInventory();
+            }
+        }
+
+        // --- INTERFACE (UI) ---
+        function updateHUD() {
+            document.getElementById('coins-display').innerText = `${formatCoins(state.coins)} 🪙`;
+            document.getElementById('rolls-display').innerText = formatCoins(state.totalRolls);
+            document.getElementById('mult-display').innerText = `x${formatCoins(getCurrentCoinMult())}`;
+            
+            const badge = document.getElementById('rebirth-badge');
+            if(state.rebirths > 0) {
+                badge.classList.remove('hidden');
+                badge.innerText = `${state.rebirths}x Rebirths`;
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            // Update rebirth progress
+            const rCost = getRebirthCost();
+            const rProg = document.getElementById('rebirth-progress');
+            rProg.innerText = `${formatCoins(state.totalRolls)} / ${formatCoins(rCost)}`;
+            rProg.className = `font-black font-mono ${state.totalRolls >= rCost ? 'text-green-400' : 'text-red-400'}`;
+            
+            const rBtn = document.getElementById('btn-rebirth');
+            if(state.totalRolls >= rCost) {
+                rBtn.disabled = false;
+                rBtn.className = "w-full max-w-sm py-4 rounded-full font-black text-lg flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.5)] active:scale-95";
+            } else {
+                rBtn.disabled = true;
+                rBtn.className = "w-full max-w-sm py-4 rounded-full font-black text-lg flex items-center justify-center gap-2 transition-all bg-gray-800 text-gray-600 cursor-not-allowed";
+            }
+
+            // Atualizar botões de upgrades dinamicamente
+            renderUpgrades();
+        }
+
+        function showRollResult(item, rarity, coinGain) {
+            const container = document.getElementById('roll-result');
+            const isMito = rarity.id === 'mitologico';
+            
+            container.className = `flex flex-col items-center p-8 rounded-2xl border-2 shadow-2xl pop-anim ${rarity.bg} ${rarity.border} ${isMito ? 'pulse-text' : ''} w-full max-w-sm text-center`;
+            container.innerHTML = `
+                <div class="text-xs font-black uppercase tracking-widest mb-1" style="color: ${rarity.color}">${rarity.name}</div>
+                <div class="text-2xl font-black mb-4 ${isMito ? 'text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-600' : 'text-white'}">${item}</div>
+                <div class="text-sm font-bold text-yellow-400 bg-black/30 px-3 py-1 rounded-full">+${formatCoins(coinGain)} 🪙</div>
+            `;
+            
+            setTimeout(() => {
+                container.classList.remove('pop-anim');
+                container.classList.add('pop-normal');
+            }, 100);
+        }
+
+        function setFilter(id) {
+            state.filter = id;
+            playSound('click');
+            renderInventory();
+        }
+
+        function renderInventory() {
+            // Filters
+            let filtersHTML = `<button onclick="setFilter('todos')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all ${state.filter === 'todos' ? 'bg-white text-black' : 'bg-gray-800 text-gray-400'}">Todos</button>`;
+            RARITIES.forEach(r => {
+                const isActive = state.filter === r.id;
+                filtersHTML += `<button onclick="setFilter('${r.id}')" style="border-color: ${r.color}; ${isActive ? `background-color: ${r.color}` : ''}" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border transition-all ${isActive ? 'bg-opacity-20 text-white' : 'border-opacity-30 text-gray-400'}">${r.name}</button>`;
+            });
+            document.getElementById('inventory-filters').innerHTML = filtersHTML;
+
+            // Grid
+            let gridHTML = '';
+            let hasItems = false;
+            RARITIES.filter(r => state.filter === 'todos' || state.filter === r.id).forEach(rarity => {
+                ITEMS[rarity.id].forEach(item => {
+                    if (state.inventory[item]) {
+                        hasItems = true;
+                        gridHTML += `
+                            <div class="flex flex-col p-3 rounded-lg border border-opacity-30 ${rarity.bg} ${rarity.border}">
+                                <span class="text-[10px] uppercase font-bold" style="color: ${rarity.color}">${rarity.name}</span>
+                                <span class="text-sm font-bold text-white mb-2 leading-tight">${item}</span>
+                                <span class="text-xs bg-black/40 rounded px-2 py-1 w-max font-mono">x${formatCoins(state.inventory[item])}</span>
+                            </div>
+                        `;
+                    }
+                });
+            });
+
+            if (!hasItems) gridHTML = `<div class="col-span-2 text-center text-gray-500 py-10">Inventário vazio.</div>`;
+            document.getElementById('inventory-grid').innerHTML = gridHTML;
+        }
+
+        function renderUpgrades() {
+            let html = '';
+            Object.entries(UPGRADES_CONFIG).forEach(([id, config]) => {
+                const currentLvl = state.upgrades[id];
+                const isMax = currentLvl >= config.maxLevel;
+                const cost = getUpgradeCost(id);
+                const canAfford = state.coins >= cost;
+
+                let btnClass = isMax 
+                    ? 'bg-gray-700 text-gray-500 cursor-not-allowed' 
+                    : canAfford ? 'bg-green-600 hover:bg-green-500 text-white shadow-[0_0_10px_rgba(22,163,74,0.3)] active:scale-95' 
+                    : 'bg-red-900/50 text-red-400 border border-red-800 cursor-not-allowed opacity-70';
+
+                html += `
+                    <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 flex justify-between items-center shadow-lg">
+                        <div class="flex-1 pr-4">
+                            <h3 class="font-bold text-white text-base">${config.name}</h3>
+                            <p class="text-[10px] text-gray-400 mb-1 leading-tight">${config.desc}</p>
+                            <div class="text-xs font-bold text-blue-400">Lvl: ${currentLvl} / ${config.maxLevel}</div>
+                        </div>
+                        <button onclick="buyUpgrade('${id}')" ${isMax || !canAfford ? 'disabled' : ''} class="shrink-0 px-3 py-2 rounded-lg font-black text-xs flex flex-col items-center transition-all ${btnClass}">
+                            ${isMax ? 'MÁXIMO' : `<span>COMPRAR</span><span class="text-[10px] mt-0.5 font-mono">🪙 ${formatCoins(cost)}</span>`}
+                        </button>
+                    </div>
+                `;
+            });
+            document.getElementById('upgrades-list').innerHTML = html;
+        }
+
+        function switchTab(tabId) {
+            playSound('click');
+            
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            // Show target tab
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+
+            // Update Nav buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.getAttribute('data-tab') === tabId) {
+                    btn.classList.remove('text-gray-500', 'hover:text-gray-300');
+                    btn.classList.add('text-white');
+                    btn.querySelector('i').classList.add('drop-shadow-[0_0_8px_rgba(255,255,255,0.5)]');
+                } else {
+                    btn.classList.add('text-gray-500', 'hover:text-gray-300');
+                    btn.classList.remove('text-white');
+                    btn.querySelector('i').classList.remove('drop-shadow-[0_0_8px_rgba(255,255,255,0.5)]');
+                }
+            });
+
+            // Specific tab renders
+            if (tabId === 'inventory') renderInventory();
+            if (tabId === 'upgrades') renderUpgrades();
+        }
+
+        // --- INICIALIZAÇÃO ---
+        window.onload = () => {
+            lucide.createIcons();
+            
+            // Render Info List (Hidden Mitológico)
+            let infoHTML = '';
+            RARITIES.filter(r => r.id !== 'mitologico').forEach(r => {
+                infoHTML += `
+                    <li class="flex justify-between items-center p-1 rounded" style="background-color: ${r.color}20">
+                        <span class="font-bold" style="color: ${r.color}">${r.name}</span>
+                        <span>🪙 ${formatCoins(r.baseCoin)}</span>
+                    </li>
+                `;
+            });
+            infoHTML += `
+                <li class="flex justify-between items-center p-1 rounded bg-gray-900 text-gray-600 font-black italic">
+                    <span>???</span><span>🪙 ???</span>
+                </li>
+            `;
+            document.getElementById('info-list').innerHTML = infoHTML;
+
+            updateHUD();
+        };
+
+    </script>
+</body>
+</html>
